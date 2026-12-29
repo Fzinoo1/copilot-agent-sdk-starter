@@ -1,0 +1,45 @@
+{
+  "name": "copilot-agent-sdk-starter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Personal portfolio project: a Microsoft 365 Agents SDK agent that finds policy documents and raises requests through Microsoft Graph.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "demo": "GRAPH_MODE=mock PLANNER=rules tsx src/index.ts",
+    "playground": "agentsplayground -e http://127.0.0.1:3978/api/messages -c emulator",
+    "start": "npm run build && node --env-file=.env dist/index.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "eval": "tsx eval/run.ts",
+    "eval:model": "tsx --env-file=.env eval/run.ts --planner model",
+    "docs:generate": "tsx scripts/make-policy-files.ts",
+    "check": "npm run lint && npm run typecheck && npm test && npm run eval"
+  },
+  "dependencies": {
+    "@azure/identity": "4.14.1",
+    "@microsoft/agents-activity": "1.10.2",
+    "@microsoft/agents-hosting": "1.10.2",
+    "@microsoft/agents-hosting-express": "1.10.2",
+    "express": "5.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@microsoft/m365agentsplayground": "0.2.32",
+    "@microsoft/m365agentsplayground-cli": "0.2.27",
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.5",
+    "docx": "9.22.0",
+    "eslint": "10.17.0",
+    "tsx": "4.23.17",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.79.0",
+    "vitest": "5.1.2"
+  }
+}

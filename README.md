@@ -4,7 +4,7 @@ A personal portfolio project: a TypeScript agent, built with the Microsoft 365 A
 
 **It has only run on mock data.** It has never been connected to a real Microsoft 365 tenant.
 
-**It was built with AI assistance.** Claude Code wrote the code, tests and documentation, directed by Fredrick Ilesanmi, who set the requirements and approved the specification.
+Built with AI-assisted development. Fredrick Ilesanmi set the requirements, approved the specification and made the design decisions. Claude Code wrote the code, tests and documentation to that specification.
 
 ## What has been run
 

@@ -2,6 +2,10 @@
 
 A personal portfolio project: a TypeScript agent, built with the Microsoft 365 Agents SDK, that helps staff find policy documents and raise a request. The company, Halden Mere Ltd, is fictional and all data is synthetic. This project is not affiliated with or endorsed by Microsoft.
 
+**It has only run on mock data.** It has never been connected to a real Microsoft 365 tenant.
+
+**It was built with AI assistance.** Claude Code wrote the code, tests and documentation, directed by Fredrick Ilesanmi, who set the requirements and approved the specification.
+
 ## What has been run
 
 | Part | Status | Evidence |

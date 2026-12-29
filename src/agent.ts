@@ -53,14 +53,23 @@ export class PolicyAgent extends AgentApplication<TurnState> {
         await context.sendActivity('Sign-in did not finish. Send your message again to retry.')
       })
     }
-    this.onError(async (context) => {
-      this.log({ event: 'turn_failed' })
-      await context.sendActivity('Something went wrong. Please try again.')
-    })
   }
 
   get isLive(): boolean {
     return this.live !== undefined
+  }
+
+  /**
+   * Handles any failure in a turn, including the SDK's own sign-in calls. `onError` is not used:
+   * it has no effect unless the agent is given an adapter, and the default handler logs the error.
+   */
+  override async run(context: TurnContext): Promise<void> {
+    try {
+      await super.run(context)
+    } catch {
+      this.log({ event: 'turn_failed' })
+      await context.sendActivity('Something went wrong. Please try again.')
+    }
   }
 
   private readonly declineGroup = async (context: TurnContext): Promise<void> => {
@@ -81,6 +90,8 @@ export class PolicyAgent extends AgentApplication<TurnState> {
   }
 
   private readonly logout = async (context: TurnContext, state: TurnState): Promise<void> => {
+    // Drafts are tied to the chat, so the next person to sign in here must not inherit one.
+    this.assistant.clear(this.turn(context))
     await this.authorization.signOut(context, state, AUTH_HANDLER)
     await context.sendActivity('You are signed out.')
   }

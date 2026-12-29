@@ -128,6 +128,33 @@ describe('live mode sign-in', () => {
     expect(signOut).toHaveBeenCalledTimes(1)
   })
 
+  it('/logout discards the draft, so the next person to sign in cannot confirm it', async () => {
+    signedIn = true
+    const value = confirmValue(await send({ text: RAISE }))
+    await send({ text: '/logout' })
+    expect((await send({ value })).at(-1)?.text).toContain('no active draft')
+    expect((await send({ text: 'confirm' })).at(-1)?.text).toContain('no active draft')
+    expect(graph).not.toHaveBeenCalled()
+  })
+
+  it('answers the original message once sign-in is complete', async () => {
+    expect(isSignInCard(await send({ text: 'Find the parental leave policy' }))).toBe(true)
+    signedIn = true
+    const sent = await send({ text: '123456' })
+    expect(sent.at(-1)?.text).toContain('could not find')
+    expect(graph.mock.calls[0]?.[1]?.body).toContain('parental leave')
+  })
+
+  it('logs only an event name when a turn crashes', async () => {
+    agent = new PolicyAgent({
+      planner: { plan: (message) => Promise.reject(new Error(message)) }, live: LIVE, log: (event) => logged.push(JSON.stringify(event)),
+    })
+    signedIn = true
+    const sent = await send({ text: 'private words' })
+    expect(logged).toEqual(['{"event":"turn_failed"}'])
+    expect(sent.at(-1)?.text).toBe('Something went wrong. Please try again.')
+  })
+
   it.each([{ isGroup: true }, { conversationType: 'channel' }, { conversationType: 'groupChat' }])(
     'declines in a group: %o', async (conversation) => {
       signedIn = true

@@ -118,9 +118,12 @@ describe('real client: search', () => {
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer token-123')
     expect(sentBody(fetchMock)).toMatchObject({
       requests: [
-        { entityTypes: ['driveItem'], query: { queryString: `parental leave or path x path:"${SITE}"` } },
+        { entityTypes: ['driveItem'], query: { queryString: `parental leave or path x isDocument=true path:"${SITE}"` } },
       ],
     })
+    // With "fields" set, Graph moves name and webUrl elsewhere and every result would be dropped.
+    expect(JSON.stringify(sentBody(fetchMock))).not.toContain('"fields"')
+    expect(init?.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('discards results outside the policy site', async () => {
@@ -208,6 +211,21 @@ describe('real client: create', () => {
     const { client, fetchMock } = realClient(() => Promise.reject(new TypeError('socket closed')))
     await expect(client.createRequest(FIELDS)).rejects.toMatchObject({ kind: 'unknown_outcome' })
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('sets a time limit', async () => {
+    const { client, fetchMock } = realClient(() => json({ id: '1' }, 201))
+    await client.createRequest(FIELDS)
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('reports a token service failure as signed out, because nothing was sent', async () => {
+    const { fetchMock } = realClient(() => json({}))
+    const client = new RealGraphClient({
+      getToken: () => Promise.reject(new Error('token service down')), siteUrl: SITE, siteId: 's', listId: 'l', fetch: fetchMock,
+    })
+    await expect(client.createRequest(FIELDS)).rejects.toMatchObject({ kind: 'signed_out' })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('makes no call when signed out', async () => {

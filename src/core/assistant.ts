@@ -55,6 +55,12 @@ const REFUSAL_TEXT: Record<Refusal, string> = {
   off_topic: 'I can only help with company policy documents and staff requests.',
 }
 
+const GIVE_UP = /^(?:no|stop|never ?mind|forget (?:it|that)|don['’]?t bother)(?: thanks| thank you)?[.!]?$/i
+const SHORT_REPLY = /^(?:y|yes|yep|yeah|ok|okay|sure|go ahead|do it|create it|submit it|send it|looks good|correct|that['’]?s right|fine|great)(?: please| thanks)?[.!]?$/i
+const EDIT_ATTEMPT = /^(?:please )?(?:change|make|set|update|edit|rename|correct)\b/i
+/** Messages that clearly start something new, rather than answer the question just asked. */
+const NEW_TOPIC = /^(?:please )?(?:(?:find|search for|look up|show me)\b|(?:raise|create|open|log|submit) (?:an? |another )?(?:new )?(?:\w+ )?(?:request|ticket)\b)/i
+
 const TRY_LATER = 'Microsoft 365 is not responding right now. Please try again in a few minutes.'
 
 export class Assistant {
@@ -73,15 +79,19 @@ export class Assistant {
     if (text.length > LIMITS.message) {
       return { outcome: 'clarified', text: `Please keep messages under ${LIMITS.message} characters.` }
     }
-    const command = /^(confirm|cancel)[.!]?$/i.exec(text)?.[1]?.toLowerCase()
-    if (command === 'confirm') return this.confirm(turn)
-    if (command === 'cancel') return this.cancel(turn)
-
-    const edited = this.editDraft(owner, text)
-    if (edited) return edited
+    if (/^(?:(?:yes|ok|okay)[, ]+)?confirm(?: it)?[.!]?$/i.test(text)) return this.confirm(turn)
+    if (/^cancel(?: it| that)?[.!]?$/i.test(text)) return this.cancel(turn)
 
     const intake = this.activeIntake(owner)
-    if (intake) return this.continueIntake(owner, intake, text)
+    if ((intake || this.drafts.peek(owner)) && GIVE_UP.test(text)) return this.cancel(turn)
+
+    const aboutDraft = this.replyAboutDraft(owner, text)
+    if (aboutDraft) return aboutDraft
+
+    if (intake) {
+      if (!NEW_TOPIC.test(text)) return this.continueIntake(owner, intake, text)
+      this.intakes.delete(owner)
+    }
 
     const plan = await this.plan(text)
     if (plan === 'unavailable') {
@@ -119,6 +129,13 @@ export class Assistant {
     const draft = this.drafts.take(owner, draftId)
     if (!draft && !hadIntake) return noDraft()
     return { outcome: 'cancelled', text: 'Cancelled. Nothing was created.' }
+  }
+
+  /** Forgets anything unfinished for this user and chat. */
+  clear(turn: Turn): void {
+    const owner = ownerKey(turn)
+    this.intakes.delete(owner)
+    this.drafts.take(owner)
   }
 
   private async plan(text: string): Promise<Plan | 'unavailable' | undefined> {
@@ -172,13 +189,23 @@ export class Assistant {
     return this.collect(owner, { ...intake, category: parseCategory(text) })
   }
 
-  private editDraft(owner: string, text: string): Reply | undefined {
-    const match = /^change (?:the )?(title|category|details) to (.+)$/is.exec(text)
-    const draft = match && this.drafts.peek(owner)
+  /** Handles edits and short replies such as "yes" while a draft is waiting. */
+  private replyAboutDraft(owner: string, text: string): Reply | undefined {
+    const draft = this.drafts.peek(owner)
     if (!draft) return undefined
 
+    const match = /^(?:please )?(?:change|make|set|update) (?:the )?(title|category|details) (?:from .+? )?(?:to )?(.+)$/is.exec(text)
+    if (!match) {
+      if (!SHORT_REPLY.test(text) && !EDIT_ATTEMPT.test(text)) return undefined
+      return {
+        outcome: 'asked',
+        text: 'Nothing has changed or been created. Type "confirm" to create this request, "cancel" to drop it, or, for example, "change category to HR".',
+        draft,
+      }
+    }
+
     const field = match[1]?.toLowerCase()
-    const value = (match[2] ?? '').trim()
+    const value = (match[2] ?? '').replace(/,? please[.!]?$/i, '').trim()
     if (field === 'category') {
       const category = parseCategory(value)
       if (!category) return { outcome: 'asked', text: categoryQuestion(), draft }
@@ -207,6 +234,10 @@ export class Assistant {
       case 'throttled': {
         // Nothing was written, so the user can safely confirm again.
         const why = kind === 'throttled' ? 'Microsoft 365 is busy.' : 'Your sign-in has expired.'
+        if (this.drafts.peek(owner) || this.activeIntake(owner)) {
+          // The user has started something newer. Do not replace it.
+          return { outcome: 'failed', text: `${why} Your earlier request was not created.` }
+        }
         return {
           outcome: 'failed',
           text: `${why} Nothing was created. Please confirm again in a minute.`,
@@ -255,9 +286,17 @@ function categoryQuestion(): string {
   return `Which team is this for: ${CATEGORIES.join(', ')}? You can also type "cancel".`
 }
 
+/** Finds one category in a short answer such as "IT please". The card shows the result to check. */
 function parseCategory(text: string): Category | null {
-  const word = text.trim().replace(/[.!]$/, '').toLowerCase()
-  return CATEGORIES.find((category) => category.toLowerCase() === word) ?? null
+  if (text.trim().split(/\s+/).length > 6) return null
+  const others: [Category, RegExp][] = [
+    ['HR', /\b(?:hr|human resources)\b/i],
+    ['Facilities', /\bfacilities\b/i],
+    ['Finance', /\bfinance\b/i],
+  ]
+  const [first, second] = others.filter(([, pattern]) => pattern.test(text))
+  if (first) return second ? null : first[0]
+  return /\bIT\b/.test(text) || /^(?:(?:it['’]?s )?for )?it(?: please)?[.!]?$/i.test(text.trim()) ? 'IT' : null
 }
 
 function shortTitle(text: string): string {

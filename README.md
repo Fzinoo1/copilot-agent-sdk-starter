@@ -6,7 +6,8 @@ A personal portfolio project: a TypeScript agent, built with the Microsoft 365 A
 
 | Part | Status | Evidence |
 |---|---|---|
-| Search, drafts, confirm and cancel through the SDK endpoint | **Mock only** | `tests/endpoint.test.ts` |
+| Search, drafts, confirm and cancel in the Agents Playground web page | **Mock only** | 29 December 2026, [screenshot](docs/playground.png) |
+| The same through the SDK endpoint, automated | **Mock only** | `tests/endpoint.test.ts` |
 | Offline evaluation, 36 cases with the rules planner | **Mock only** | `npm run eval` |
 | Sign-in flow, with a simulated Azure token service | **Mock only** | `tests/live.test.ts` |
 | Real Graph client, against simulated HTTP responses | **Mock only** | `tests/graph.test.ts` |
@@ -17,6 +18,8 @@ A personal portfolio project: a TypeScript agent, built with the Microsoft 365 A
 | Azure OpenAI planner and its evaluation | **Not run** | |
 
 A row changes to **Run live** only with a date and evidence.
+
+![The agent in the Agents Playground: a policy search, a request to confirm, one request created, and a second click refused. The replies are labelled as mock data.](docs/playground.png)
 
 ## Try it
 

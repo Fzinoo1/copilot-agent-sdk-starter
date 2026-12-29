@@ -179,7 +179,7 @@ Before publishing screenshots, remove tenant names, IDs, email addresses and tok
 | No reply in Web Chat | The tunnel is running, and the messaging endpoint ends in `/api/messages` |
 | `401` in the tunnel log | The bot's ID, secret and tenant in `.env` match the Azure Bot |
 | Sign-in fails | The redirect address in step 3, and the connection name `graph` |
-| Messages ignored during sign-in | Send `CancelledByUser`, then try again |
+| Messages, including `/logout`, are treated as a wrong code during sign-in | Send `CancelledByUser`, then try again |
 | Nothing found | SharePoint's own search as the same user, and `POLICY_SITE_URL` |
 
 Leave the SDK's `DEBUG` setting off when real people use the agent, because it can write message details to the terminal.

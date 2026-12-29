@@ -111,6 +111,87 @@ describe('collecting details', () => {
   })
 })
 
+describe('changing direction part-way through', () => {
+  it('leaves the request flow when the user asks for something else', async () => {
+    const { assistant, turn } = setup()
+    await assistant.handleMessage(turn, 'raise a request')
+    expect((await assistant.handleMessage(turn, 'Find the parental leave policy')).outcome).toBe('found')
+    expect((await assistant.handleMessage(turn, 'IT')).outcome).not.toBe('drafted')
+  })
+
+  it.each(['never mind', 'stop', 'no thanks', 'cancel it'])('"%s" gives up', async (text) => {
+    const { assistant, turn } = setup()
+    await assistant.handleMessage(turn, 'raise a request')
+    expect((await assistant.handleMessage(turn, text)).outcome).toBe('cancelled')
+  })
+
+  it.each([
+    ['IT please', 'IT'], ['it', 'IT'], ["It's for IT", 'IT'], ['human resources', 'HR'], ['the finance team', 'Finance'],
+  ])('reads "%s" as %s', async (text, category) => {
+    const { assistant, turn } = setup()
+    await assistant.handleMessage(turn, 'raise a request')
+    await assistant.handleMessage(turn, 'Something odd')
+    expect((await assistant.handleMessage(turn, text)).draft?.fields.category).toBe(category)
+  })
+
+  it.each(['is it broken', 'HR or Finance'])('asks again after "%s"', async (text) => {
+    const { assistant, turn } = setup()
+    await assistant.handleMessage(turn, 'raise a request')
+    await assistant.handleMessage(turn, 'Something odd')
+    expect((await assistant.handleMessage(turn, text)).outcome).toBe('asked')
+  })
+
+  it('forgets a half-finished request after ten minutes', async () => {
+    const { assistant, turn, clock } = setup()
+    await assistant.handleMessage(turn, 'raise a request')
+    clock.now += DRAFT_TTL_MS
+    expect((await assistant.handleMessage(turn, 'parental leave')).outcome).toBe('found')
+  })
+})
+
+describe('replies while a draft is waiting', () => {
+  it.each(['yes', 'ok', 'looks good', 'change it', 'rename this to Keyboard'])('"%s" creates nothing and shows the draft again', async (text) => {
+    const { assistant, list, turn } = setup()
+    const { draft } = await assistant.handleMessage(turn, RAISE)
+    const reply = await assistant.handleMessage(turn, text)
+    expect(reply).toMatchObject({ outcome: 'asked', draft })
+    expect(list.items).toHaveLength(0)
+  })
+
+  it.each([
+    ['change category from IT to HR', { category: 'HR' }],
+    ['change the title to Keyboard please', { title: 'Keyboard' }],
+    ['change details to It stopped on Monday', { details: 'It stopped on Monday' }],
+  ])('%s', async (text, expected) => {
+    const { assistant, turn } = setup()
+    await assistant.handleMessage(turn, RAISE)
+    expect((await assistant.handleMessage(turn, text)).draft?.fields).toMatchObject(expected)
+  })
+
+  it('"yes, confirm" confirms and "no" cancels', async () => {
+    const { assistant, turn } = setup()
+    await assistant.handleMessage(turn, RAISE)
+    expect((await assistant.handleMessage(turn, 'yes, confirm')).outcome).toBe('created')
+    await assistant.handleMessage(turn, RAISE)
+    expect((await assistant.handleMessage(turn, 'no')).outcome).toBe('cancelled')
+  })
+
+  it('rejects an edit that is too long and keeps the draft', async () => {
+    const { assistant, turn } = setup()
+    const { draft } = await assistant.handleMessage(turn, RAISE)
+    for (const edit of [`change title to ${'x'.repeat(121)}`, `change details to ${'x'.repeat(2001)}`]) {
+      expect(await assistant.handleMessage(turn, edit)).toMatchObject({ outcome: 'asked', draft })
+    }
+  })
+})
+
+it('rejects a very long message without planning it', async () => {
+  const plan = vi.fn(() => Promise.resolve({ action: 'clarify' }))
+  const { assistant, turn } = setup({ plan })
+  await assistant.handleMessage(turn, 'x'.repeat(4001))
+  expect(plan).not.toHaveBeenCalled()
+})
+
 // AC-6 and AC-31: nothing a planner returns can create a request.
 describe('untrusted planner output', () => {
   it.each([
@@ -196,5 +277,20 @@ describe('Graph failures', () => {
     expect(reply.draft).toBeDefined()
     expect((await assistant.confirm(turn, reply.draft?.id)).outcome).toBe('created')
     expect(list.items).toHaveLength(1)
+  })
+
+  it('a slow failure does not replace a newer draft', async () => {
+    const { assistant, turn } = setup()
+    let fail: (error: Error) => void = () => undefined
+    const graph: GraphClient = {
+      searchDocuments: () => Promise.resolve([]),
+      createRequest: () => new Promise((_, reject) => { fail = reject }),
+    }
+    await assistant.handleMessage(turn, RAISE)
+    const slow = assistant.confirm({ ...turn, graph })
+    const newer = await assistant.handleMessage(turn, 'Raise an IT request: new keyboard')
+    fail(new GraphError('throttled', 429))
+    expect((await slow).draft).toBeUndefined()
+    expect((await assistant.confirm(turn, newer.draft?.id)).outcome).toBe('created')
   })
 })

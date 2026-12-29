@@ -59,10 +59,11 @@ export class RealGraphClient implements GraphClient {
       requests: [
         {
           entityTypes: ['driveItem'],
-          query: { queryString: `${terms.join(' ')} path:"${decodeURI(site)}"` },
+          // isDocument leaves out folders. "fields" is not set, because Graph then moves the
+          // name and link out of the resource and into listItem.fields.
+          query: { queryString: `${terms.join(' ')} isDocument=true path:"${decodeURI(site)}"` },
           from: 0,
           size: 25,
-          fields: ['name', 'webUrl'],
         },
       ],
     }
@@ -128,7 +129,8 @@ export class RealGraphClient implements GraphClient {
   }
 
   private async token(): Promise<string> {
-    const token = await this.options.getToken()
+    // If the token service fails, nothing has been sent to Graph.
+    const token = await this.options.getToken().catch(() => undefined)
     if (!token) throw new GraphError('signed_out')
     return token
   }

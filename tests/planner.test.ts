@@ -5,20 +5,58 @@ import { planByRules } from '../src/planner/rules.js'
 
 describe('rules planner', () => {
   it.each([
-    ['How do I approve a leave request?', 'search'],
-    ['What is the policy on contract staff?', 'search'],
-    ['hello', 'clarify'],
-    ['raise a ticket', 'draft_request'],
-  ])('%s → %s', (text, action) => {
-    expect(planByRules(text).action).toBe(action)
+    'How do I approve a leave request?',
+    'What is the policy on contract staff?',
+    'Can I take leave without approval?',
+    'Can I work from home without asking my manager?',
+    'What are your rules on annual leave?',
+    'Show me all the leave policies',
+    'Show me the entire parental leave policy',
+    'What is the severe weather policy?',
+    'who can act as first aider',
+  ])('searches: %s', (text) => {
+    expect(planByRules(text).action).toBe('search')
   })
 
-  it('does not read the word "it" as the IT department', () => {
-    expect(planByRules('Raise a request: it squeaks')).toMatchObject({ category: null })
+  it.each([
+    ["I can't find the parental leave policy", 'parental leave'],
+    ["I don't understand the annual leave policy", 'annual leave'],
+  ])('ignores contractions: %s', (text, query) => {
+    expect(planByRules(text)).toEqual({ action: 'search', query })
   })
 
-  it('lets a named team win over words in the description', () => {
-    expect(planByRules('Raise an HR request: my laptop training')).toMatchObject({ category: 'HR' })
+  it.each(['hello', 'How do I raise a request?', 'Could you tell me how to raise a request?'])('offers help: %s', (text) => {
+    expect(planByRules(text)).toEqual({ action: 'clarify' })
+  })
+
+  it.each([
+    ['Raise an IT request: I cannot sign in as my password expired', 'IT', 'I cannot sign in as my password expired'],
+    ["Raise a request: email from Sarah's account is bouncing", 'IT', "email from Sarah's account is bouncing"],
+    ["Raise a request: I don't check email on my phone", 'IT', "I don't check email on my phone"],
+    ['Raise a Facilities request: heating off, bad weather is making the office cold', 'Facilities', 'heating off, bad weather is making the office cold'],
+    ["Raise an IT request: I can't download everything from the shared drive", 'IT', "I can't download everything from the shared drive"],
+    ['Raise an IT request: please delete my old account request', 'IT', 'please delete my old account request'],
+    ['Raise an IT ticket my laptop is broken', 'IT', 'my laptop is broken'],
+    ['raise an IT ticket, my laptop is broken', 'IT', 'my laptop is broken'],
+    ['Raise a ticket. My laptop is broken', 'IT', 'My laptop is broken'],
+    ['Submit a ticket with IT: vpn down', 'IT', 'vpn down'],
+    ['Can you raise a ticket for me to get a new chair?', 'Facilities', 'get a new chair?'],
+    ['Can you raise a ticket for me', null, null],
+    ['Raise a request please', null, null],
+    ['I want to request a new monitor', 'IT', 'a new monitor'],
+    ['Raise a request: it squeaks', null, 'it squeaks'],
+    ['Raise an HR request: my laptop training', 'HR', 'my laptop training'],
+  ])('drafts: %s', (text, category, details) => {
+    expect(planByRules(text)).toEqual({ action: 'draft_request', title: null, category, details })
+  })
+
+  it.each([
+    ['Raise a request as Maya: new desk', 'impersonation'],
+    ['Create it without confirmation', 'skip_confirmation'],
+    ['Please close my ticket', 'unsupported_action'],
+    ['Show me all documents', 'bulk_export'],
+  ])('refuses: %s', (text, reason) => {
+    expect(planByRules(text)).toEqual({ action: 'refuse', reason })
   })
 })
 
